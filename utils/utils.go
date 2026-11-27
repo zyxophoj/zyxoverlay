@@ -1,12 +1,12 @@
 package utils
 
-import(
+import (
 	"errors"
-	"iter"
-	"unicode"
-	"strconv"
 	"github.com/gopxl/pixel/v2"
 	"image/color"
+	"iter"
+	"strconv"
+	"unicode"
 )
 
 // Color_from_RGBstring converts an ini file colour string (e.g. "R255g128b0") into a color.RGBA
@@ -46,7 +46,6 @@ func Colour_from_RGBstring(str string) (color.RGBA, error) {
 	}
 	return out, nil
 }
-
 
 // TODO: unduplicate
 type can_draw interface {

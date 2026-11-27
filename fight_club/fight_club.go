@@ -227,7 +227,6 @@ func (fc *Fight_club) Handle_message(name string, text string) {
 	}
 }
 
-
 func (fc *Fight_club) Draw(target pixel.Target) {
 	utils.Draw_things(slices.Values(fc.active_platforms), target)
 	utils.Draw_things(maps.Values(fc.dudes), target)
@@ -448,7 +447,7 @@ func (c *corpse) Tick(seconds float64) {
 
 	// Corpses can not walk, so there is drag.
 	// TODO: this should really only apply when the corpse is sliding on a platform or on the ground
-	c.dx *= math.Exp(-seconds/cfg.CorpseDrag)
+	c.dx *= math.Exp(-seconds / cfg.CorpseDrag)
 }
 
 func (c *corpse) OldPos() (float64, float64) {

@@ -1,8 +1,9 @@
 //go:build exclude
+
 package main
 
 // Read the batman_words.txt file, output map of (word, times used) ordered by times used.
-// Words used 1 or 2 times are skipped as they tend to look stupid - either because they are single-story gags 
+// Words used 1 or 2 times are skipped as they tend to look stupid - either because they are single-story gags
 // which don't work well without context, or because they actually are stupid - too stupid even for the zyxoverlay,
 // which is really saying something.  (As an example, "FLRBBBBB" barely squeaks in with 3 uses)
 //
@@ -53,7 +54,7 @@ func main() {
 	}
 
 	// Sort it ("less" function is reversed for descending order)
-	sort.Slice(keep_list, func(l,r int)bool{return keep_list[l].count>keep_list[r].count})
+	sort.Slice(keep_list, func(l, r int) bool { return keep_list[l].count > keep_list[r].count })
 
 	// Output ready-to-paste map
 	fmt.Println("// Wholly Generated Map, Batman!")
