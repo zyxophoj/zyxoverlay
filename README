@@ -7,7 +7,7 @@ Chat integration is achieved via an anonymous IRC chatbot (default and recommend
 
 How to use it (IRC)
 
-Add your twitch chanel name  to the ChannelName field in the ini file
+Put your twitch channel name in the ChannelName field in the ini file
 Run zyxoverlay.exe
 
 
