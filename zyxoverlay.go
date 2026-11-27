@@ -78,18 +78,18 @@ func main() {
 
 	default:
 		fmt.Println("Unrecognised mode!  This should be PARASITE or IRC")
+		return
 	}
 
 	// opengl demands the main thread
 	opengl.Run(func() { run_overlay(messages, &cfg) })
 }
 
-// OvO = Overlay Object
-// i.e. anything (except the background) that needs to be drawn onto the window
-type OvO interface {
+// Overlay components (currently just fight club and videos) hide behind this interface
+type Component interface {
+	Handle_message(username string, text string)
 	Tick(seconds float64)
 	Draw(target pixel.Target)
-	IsExpired() bool
 }
 
 func run_overlay(messages chan map[string]string, cfg *Config) {
@@ -103,11 +103,14 @@ func run_overlay(messages chan map[string]string, cfg *Config) {
 	}
 	defer win.Destroy()
 
-	fc := fight_club.Make_fight_club(cfg.ArenaWidth, cfg.ArenaHeight)
+	components := []Component{}
+	components = append(components, fight_club.Make_fight_club(cfg.ArenaWidth, cfg.ArenaHeight))
 	vm, err := video.Make_video_manager(cfg.ArenaWidth, cfg.ArenaHeight)
 	if err != nil {
 		// not fatal, but videos won't work
 		fmt.Println("Error reading videos dir:", err)
+	} else {
+		components = append(components, vm)
 	}
 
 	old_time := time.Now()
@@ -115,24 +118,33 @@ func run_overlay(messages chan map[string]string, cfg *Config) {
 		new_time := time.Now()
 		frame_seconds := new_time.Sub(old_time).Seconds()
 		old_time = new_time
+		
+		if frame_seconds>0.1 {
+			// Not entirely a theoretical problem.  e.g. on Windows, dragging the window around suspends drawing.
+			fmt.Println("Frame period was", frame_seconds, "seconds; reducing to 0.1")
+			frame_seconds = 0.1
+		}
 
-		vm.Tick(frame_seconds)
-		fc.Tick(frame_seconds)
+		for _, c := range components {
+			c.Tick(frame_seconds)
+		}
 
 		select {
 		case message := <-messages:
 			name := message["username"]
 			text := message["message-text"]
 
-			fc.Handle_message(name, text)
-			vm.Handle_message(name, text)
+			for _, c := range components {
+				c.Handle_message(name, text)
+			}
 
 		default:
 			// This section - between the win.Clear and the win.Update - must be the only place where drawing happens.
 			win.Clear(cfg.Background)
 
-			vm.Draw(win)
-			fc.Draw(win)
+			for _, c := range components {
+				c.Draw(win)
+			}
 
 			win.Update()
 		}

@@ -44,7 +44,11 @@ func Run_from_browser_parasite(messages chan map[string]string, parasite_port in
 				for _, att := range node.Attr {
 					for k, v := range rules {
 						if att.Val == k {
-							out[v] = node.FirstChild.Data
+							if node.FirstChild == nil {
+								fmt.Println("Unexpected empty", k)
+							} else {
+								out[v] = node.FirstChild.Data
+							}
 						}
 					}
 				}
@@ -95,7 +99,7 @@ func Run_from_browser_parasite(messages chan map[string]string, parasite_port in
 	})
 
 	// TODO: make this function cancellable
-	return http.ListenAndServe(fmt.Sprintf(":%v", parasite_port), nil)
+	return http.ListenAndServe(fmt.Sprintf("127.0.0.1:%v", parasite_port), nil)
 }
 
 // IRC is used for receiving messages from Twitch's IRC interface
@@ -137,7 +141,7 @@ func (i *IRC) Run(messages chan map[string]string, channel_name string) error {
 			}
 
 			// If we shouldn't be dead then try to recover
-			fmt.Println("IRC disconnected: %v — reconnecting in 5s", err)
+			fmt.Printf("IRC disconnected: %s — reconnecting in 5s\n", err)
 			time.Sleep(5 * time.Second)
 		}
 	}()
@@ -228,13 +232,13 @@ func (i *IRC) connectAndRead(server, channel string, messages chan<- map[string]
 			line = strings.TrimRight(line, "\r\n")
 			tpc := [3]string{}
 			frags := strings.Split(line, " ")
-			for i, magic := range []string{"@", ":", ""} {
+			for tpc_i, magic := range []string{"@", ":", ""} {
 				if len(frags) == 0 {
 					fmt.Println("Ignoring invalid message:", line)
 					break out_of_select
 				}
 				if strings.HasPrefix(frags[0], magic) {
-					tpc[i], frags = frags[0], frags[1:]
+					tpc[tpc_i], frags = frags[0], frags[1:]
 				}
 			}
 			tags, prefix, command := tpc[0], tpc[1], tpc[2]
@@ -280,9 +284,13 @@ func (i *IRC) connectAndRead(server, channel string, messages chan<- map[string]
 					break
 				}
 
-				messages <- map[string]string{
+				select {
+				case <-i.kill: // (Because if the caller told us to stop then they shouldn't have to read the last message out of the queue.)
+				case messages <- map[string]string{
 					"username":     username,
 					"message-text": params[len(params)-1], // params before the last are recipients
+				}:
+					// Do nothing - we already sent the message
 				}
 
 			default:

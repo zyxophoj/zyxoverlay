@@ -173,7 +173,7 @@ func get_sprite(name image_id) *pixel.Sprite {
 	dude_pic := pixel.PictureDataFromImage(img)
 	out := pixel.NewSprite(dude_pic, dude_pic.Bounds())
 
-	if FIGHT_CLUB_GLOBALS.sprites[filename] == nil {
+	if FIGHT_CLUB_GLOBALS.sprites == nil {
 		FIGHT_CLUB_GLOBALS.sprites = map[string]*pixel.Sprite{}
 	}
 	FIGHT_CLUB_GLOBALS.sprites[filename] = out
@@ -262,7 +262,7 @@ func make_platform(message string) *platform {
 	fmt.Fprintln(plat_text, message)
 	plat_width := width + 2*5
 
-	plat_sprite := solid_rect_sprite(pixel.Rect{pixel.V(0, 0), pixel.V(plat_width, plat_height)}, colours.Platform)
+	plat_sprite := solid_rect_sprite(pixel.Rect{Min: pixel.V(0, 0), Max: pixel.V(plat_width, plat_height)}, colours.Platform)
 
 	left := rand.Float64() * (cfg.ArenaWidth - plat_width)
 	left = float64(int(left))
@@ -705,9 +705,10 @@ func dude_on_corpse_interactions(dudes map[string]*dude, corpses map[*corpse]boo
 			c.dy = 0
 
 			effects[make_effect(d.x, d.y, rand_from(tea_words)+rand_from(excitement))] = true
-
 			// Note: once teabagging starts, we let it finish even if the teabagger gets launched into orbit.
 			// This is considered to be a feature, because it is funny.
+
+			break // A dude can only teabag one corpse at once!
 		}
 	}
 }

@@ -196,7 +196,7 @@ func make_video(filename string, arenaWidth float64, arenaHeight float64) (*vide
 		return nil, errors.New("Video won't fit in the window")
 	}
 
-	x, y := rand.Intn(int(arenaWidth)-w), rand.Intn(int(arenaHeight)-h)
+	x, y := rand.Intn(int(arenaWidth)-w+1), rand.Intn(int(arenaHeight)-h+1)
 	fx, fy := float64(x), float64(y)
 
 	frames_r, frames_w := io.Pipe()
