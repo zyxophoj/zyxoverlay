@@ -2,11 +2,15 @@ package utils
 
 import (
 	"errors"
+	"fmt"
 	"github.com/gopxl/pixel/v2"
 	"image/color"
 	"iter"
+	"reflect"
 	"strconv"
 	"unicode"
+
+	"gopkg.in/ini.v1"
 )
 
 // Color_from_RGBstring converts an ini file colour string (e.g. "R255g128b0") into a color.RGBA
@@ -45,6 +49,37 @@ func Colour_from_RGBstring(str string) (color.RGBA, error) {
 		}
 	}
 	return out, nil
+}
+
+func Load_from_config_file(section string, destination interface{}) {
+	for _, file := range []string{"zyxoverlay.ini", "zyxoverlay2.ini"} {
+		ini_data, err := ini.Load(file)
+		if err != nil {
+			fmt.Println("Failed to load ini file:", file, err)
+		} else {
+			sec := ini_data.Section(section)
+			sec.MapTo(destination)
+
+			// ini.MapTo fails with no error, probably because it does not understand color.RGBA, so we don't use it here
+			rc := reflect.ValueOf(destination).Elem() //reflect pointer and follow it in reflectland to make things addressible
+			for i := 0; i < rc.NumField(); i++ {
+				name := rc.Type().Field(i).Name
+				if sec.HasKey(name) {
+					ptr, is_rgba := (rc.Field(i).Addr().Interface().(*color.RGBA))
+					if !is_rgba {
+						continue
+					}
+
+					col, err := Colour_from_RGBstring(sec.Key(name).String())
+					if err != nil {
+						fmt.Println("Could not decipher ", name, err)
+						continue
+					}
+					*ptr = col
+				}
+			}
+		}
+	}
 }
 
 // TODO: unduplicate

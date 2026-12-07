@@ -9,8 +9,6 @@ import (
 
 	_ "image/png"
 
-	"gopkg.in/ini.v1"
-
 	"github.com/gopxl/pixel/v2"
 	"github.com/gopxl/pixel/v2/backends/opengl"
 
@@ -41,22 +39,7 @@ func main() {
 		ArenaHeight:  480,
 		Background:   color.RGBA{0, 0, 0, 0xFF},
 	}
-	ini_data, err := ini.Load("zyxoverlay.ini")
-	if err != nil {
-		fmt.Println("Failed to load ini file!!!", err)
-
-	} else {
-		sec := ini_data.Section("base")
-		sec.MapTo(&cfg)
-
-		// Special case for Background because it is a non-built-in type
-		col, err := utils.Colour_from_RGBstring(sec.Key("Background").String())
-		if err != nil {
-			fmt.Println("Could not decipher Background:", err)
-		} else {
-			cfg.Background = col
-		}
-	}
+	utils.Load_from_config_file("base", &cfg)
 
 	switch strings.ToUpper(cfg.Mode) {
 	case "PARASITE":

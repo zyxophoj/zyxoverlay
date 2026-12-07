@@ -9,12 +9,10 @@ import (
 	"math"
 	"math/rand"
 	"os"
-	"reflect"
 	"slices"
 	"strconv"
 
 	"golang.org/x/image/font/basicfont"
-	"gopkg.in/ini.v1"
 
 	"github.com/gopxl/pixel/v2"
 	"github.com/gopxl/pixel/v2/ext/text"
@@ -56,9 +54,7 @@ type Config struct {
 	DudeWallBounce     float64
 	CorpseWallBounce   float64
 	CorpseDrag         float64
-}
 
-type Colours struct {
 	NameText      color.RGBA
 	PlatformText  color.RGBA
 	HitpointsText color.RGBA
@@ -68,14 +64,13 @@ type Colours struct {
 
 type fight_club_globals struct {
 	cfg     Config
-	colours Colours
 	atlas   *text.Atlas
 	sprites map[string]*pixel.Sprite
 }
 
 var FIGHT_CLUB_GLOBALS = &fight_club_globals{}
 
-func get_config() (*Config, *Colours, *text.Atlas) {
+func get_config() (*Config, *text.Atlas) {
 	if FIGHT_CLUB_GLOBALS.atlas == nil {
 
 		FIGHT_CLUB_GLOBALS.cfg = Config{
@@ -98,9 +93,7 @@ func get_config() (*Config, *Colours, *text.Atlas) {
 			DudeWallBounce:     0.95,
 			CorpseWallBounce:   0.9,
 			CorpseDrag:         2,
-		}
 
-		FIGHT_CLUB_GLOBALS.colours = Colours{
 			PlatformText:  color.RGBA{0xFF, 0xFF, 0xFF, 0xFF},
 			NameText:      color.RGBA{0xFF, 0, 0, 0xFF},
 			HitpointsText: color.RGBA{0x80, 0, 0, 0xFF},
@@ -108,34 +101,13 @@ func get_config() (*Config, *Colours, *text.Atlas) {
 			Violence:      color.RGBA{0x80, 0x80, 0xFF, 0xFF},
 		}
 
-		ini_data, err := ini.Load("zyxoverlay.ini")
-		if err != nil {
-			fmt.Println("Failed to load ini file!!!", err)
-		} else {
-			sec := ini_data.Section("fight_club")
-			sec.MapTo(&FIGHT_CLUB_GLOBALS.cfg)
-
-			// ini.MapTo fails with no error, probably because it does not understand color.RGBA, so we don't use it here
-			rc := reflect.ValueOf(&FIGHT_CLUB_GLOBALS.colours).Elem() //reflect pointer and follow it in reflectland to make things addressible
-			for i := 0; i < rc.NumField(); i++ {
-				name := rc.Type().Field(i).Name
-				if sec.HasKey(name) {
-					col, err := utils.Colour_from_RGBstring(sec.Key(name).String())
-					if err != nil {
-						fmt.Println("Could not decipher ", name, err)
-						continue
-					}
-
-					*(rc.Field(i).Addr().Interface().(*color.RGBA)) = col
-				}
-			}
-		}
+		utils.Load_from_config_file("fight_club", &FIGHT_CLUB_GLOBALS.cfg)
 
 		// TODO: try to pick a font based on TextHeight
 		FIGHT_CLUB_GLOBALS.atlas = text.NewAtlas(basicfont.Face7x13, text.ASCII)
 	}
 
-	return &FIGHT_CLUB_GLOBALS.cfg, &FIGHT_CLUB_GLOBALS.colours, FIGHT_CLUB_GLOBALS.atlas
+	return &FIGHT_CLUB_GLOBALS.cfg, FIGHT_CLUB_GLOBALS.atlas
 }
 
 type image_id int
@@ -206,7 +178,7 @@ func New_fight_club(width float64, height float64) (*Fight_club, error) {
 	fc.corpses = map[*corpse]bool{}
 	fc.effects = map[*effect]bool{}
 
-	cfg, _, _ := get_config()
+	cfg, _ := get_config()
 	cfg.ArenaWidth = width
 	cfg.ArenaHeight = height
 
@@ -231,7 +203,9 @@ func (fc *Fight_club) Tick(seconds float64) {
 
 func (fc *Fight_club) Handle_message(name string, text string) {
 	fc.queued_platforms = append(fc.queued_platforms, make_platform(name+": "+text))
-
+	if name == "" {
+		return
+	}
 	if fc.dudes[name] == nil {
 		fc.dudes[name] = make_dude(name)
 	}
@@ -258,7 +232,7 @@ type platform struct {
 }
 
 func make_platform(message string) *platform {
-	cfg, colours, atlas := get_config()
+	cfg, atlas := get_config()
 
 	plat_text := text.New(pixel.V(0, 0), atlas)
 	plat_height := cfg.TextHeight + 2*1
@@ -268,11 +242,11 @@ func make_platform(message string) *platform {
 		width = plat_text.BoundsOf(message).W()
 		plat_height = cfg.PushHeight
 	}
-	plat_text.Color = colours.PlatformText
+	plat_text.Color = cfg.PlatformText
 	fmt.Fprintln(plat_text, message)
 	plat_width := width + 2*5
 
-	plat_sprite := solid_rect_sprite(pixel.Rect{Min: pixel.V(0, 0), Max: pixel.V(plat_width, plat_height)}, colours.Platform)
+	plat_sprite := solid_rect_sprite(pixel.Rect{Min: pixel.V(0, 0), Max: pixel.V(plat_width, plat_height)}, cfg.Platform)
 
 	left := rand.Float64() * (cfg.ArenaWidth - plat_width)
 	left = float64(int(left))
@@ -317,14 +291,14 @@ type dude struct {
 }
 
 func make_dude(name string) *dude {
-	cfg, colour, atlas := get_config()
+	cfg, atlas := get_config()
 
 	dude_text := text.New(pixel.V(0, 0), atlas)
-	dude_text.Color = colour.NameText
+	dude_text.Color = cfg.NameText
 	fmt.Fprintln(dude_text, name)
 
 	hp_text := text.New(pixel.V(0, 0), atlas)
-	hp_text.Color = colour.HitpointsText
+	hp_text.Color = cfg.HitpointsText
 
 	dude_width := 20
 	x, y := float64(dude_width)/2.0+rand.Float64()*(cfg.ArenaWidth-float64(dude_width)), cfg.ArenaHeight
@@ -340,7 +314,7 @@ func make_dude(name string) *dude {
 }
 
 func (d *dude) Tick(seconds float64) {
-	cfg, _, _ := get_config()
+	cfg, _ := get_config()
 
 	d.old_x, d.old_y = d.x, d.y
 
@@ -369,7 +343,7 @@ func (d *dude) Tick(seconds float64) {
 }
 
 func (d *dude) Draw(target pixel.Target) {
-	cfg, _, _ := get_config()
+	cfg, _ := get_config()
 
 	position := pixel.V(d.x, d.y)
 	sprite := get_sprite(Dude)
@@ -415,10 +389,10 @@ type corpse struct {
 }
 
 func make_corpse(name string, x float64, y float64, dx float64, dy float64) *corpse {
-	_, colour, atlas := get_config()
+	cfg, atlas := get_config()
 
 	name_text := text.New(pixel.V(0, 0), atlas)
-	name_text.Color = colour.NameText
+	name_text.Color = cfg.NameText
 	fmt.Fprintln(name_text, name)
 
 	return &corpse{name, name_text, pixel.V(-0.5*name_text.BoundsOf(name).W(), 30), x, y, dx, dy, x, y}
@@ -432,7 +406,7 @@ func (c *corpse) Draw(target pixel.Target) {
 }
 
 func (c *corpse) Tick(seconds float64) {
-	cfg, _, _ := get_config()
+	cfg, _ := get_config()
 
 	c.old_x, c.old_y = c.x, c.y
 	c.dy += cfg.Gravity * seconds
@@ -473,9 +447,9 @@ type effect struct {
 }
 
 func make_effect(x float64, y float64, str string) *effect {
-	cfg, colour, atlas := get_config()
+	cfg, atlas := get_config()
 	text_text := text.New(pixel.V(0, 0), atlas)
-	text_text.Color = colour.Violence
+	text_text.Color = cfg.Violence
 	fmt.Fprintln(text_text, str)
 
 	// Batman words served to conceal some truly atrocious fight choreograpy.  Since we are absolutely confident
@@ -501,7 +475,7 @@ func (e *effect) IsExpired() bool {
 }
 
 func platform_processing(seconds float64, active_platforms []*platform, queued_platforms []*platform, pushing *bool, push_height *float64) ([]*platform, []*platform) {
-	cfg, _, _ := get_config()
+	cfg, _ := get_config()
 
 	// Platforms time out after a while
 	if len(active_platforms) > 0 {
@@ -548,7 +522,7 @@ func dude_processing(seconds float64, dudes map[string]*dude) {
 }
 
 func dude_on_platform_interactions(dudes map[string]*dude, platforms []*platform) {
-	cfg, _, _ := get_config()
+	cfg, _ := get_config()
 	for _, d := range dudes {
 		_, old_y := d.OldPos()
 
@@ -662,7 +636,7 @@ func corpse_processing(seconds float64, corpses map[*corpse]bool) {
 }
 
 func corpse_on_platform_interactions(corpses map[*corpse]bool, platforms []*platform) {
-	cfg, _, _ := get_config()
+	cfg, _ := get_config()
 	for c := range corpses {
 		_, old_y := c.OldPos()
 
@@ -685,7 +659,7 @@ func dude_on_corpse_interactions(dudes map[string]*dude, corpses map[*corpse]boo
 	// There is one dude-corpse interaction: Teabagging!
 	tea_words := []string{"YORKSHIRE", "SPIFF", "CHA", "EARL GREY, HOT", "ROSIE", "PG", "TETLEY"}
 	excitement := []string{"!", "!!", "!!!"}
-	cfg, _, _ := get_config()
+	cfg, _ := get_config()
 
 	for _, d := range dudes {
 		if d.teabagee != nil && d.teabag_cooldown == 0 {
