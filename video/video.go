@@ -129,12 +129,8 @@ func (f *ffmpegStreamer) Stream(samples [][2]float64) (n int, ok bool) {
 		var buf [4]byte // 2 channels × 2 bytes
 		_, err := io.ReadFull(f.reader, buf[:])
 		if err != nil {
-			if err == io.EOF || err == io.ErrUnexpectedEOF {
-				f.err = err
-				return i, false
-			}
 			f.err = err
-			return i, false
+			return i, (err == io.EOF || err == io.ErrUnexpectedEOF)
 		}
 
 		// Convert s16le → float64 in [-1.0, 1.0]
@@ -202,7 +198,7 @@ func make_video(filename string, arenaWidth float64, arenaHeight float64) (*vide
 	frames_r, frames_w := io.Pipe()
 	finished_video := make(chan error)
 	go func() {
-		finished_video <- ffmpeg.Input(full_path).Output("pipe:", ffmpeg.KwArgs{
+		err := ffmpeg.Input(full_path).Output("pipe:", ffmpeg.KwArgs{
 			"format":  "rawvideo",
 			"pix_fmt": "rgba",
 			"s":       fmt.Sprintf("%dx%d", w, h),
@@ -210,7 +206,11 @@ func make_video(filename string, arenaWidth float64, arenaHeight float64) (*vide
 			WithOutput(frames_w).
 			Silent(true).
 			Run()
+
+		// io.ReadFull in Tick could hang if it tries to read after the last frame;
+		// closing the pipe forces it to exit with an error.
 		frames_w.Close()
+		finished_video <- err
 	}()
 
 	// Sound
@@ -240,7 +240,7 @@ func make_video(filename string, arenaWidth float64, arenaHeight float64) (*vide
 
 	streamer := &ffmpegStreamer{reader: cmd_out, channels: 2}
 
-	go speaker.Play(beep.Seq(streamer, beep.Callback(func() {})))
+	speaker.Play(beep.Seq(streamer, beep.Callback(func() {})))
 
 	return &video{pixel.R(fx, fy, fx+fw, fy+fh), frames_r, finished_video, false, frame_time, 0, make([]byte, w*h*4),
 		finished_audio, false}, nil
@@ -255,7 +255,7 @@ func (v *video) Tick(seconds float64) {
 		select {
 		case err := <-v.finished_audio:
 			if err != nil {
-				fmt.Printf("Audio error: %v", err)
+				fmt.Println("Audio error:", err)
 			}
 			v.finished_audio_flag = true
 		default:
@@ -263,21 +263,22 @@ func (v *video) Tick(seconds float64) {
 	}
 
 	v.time_since_last += seconds
-	if v.time_since_last > 0 {
+	for v.time_since_last > 0 {
 		if !v.finished_video_flag {
 			select {
 			case err := <-v.finished_video:
 				v.finished_video_flag = true
 				if err != nil && err != io.EOF {
-					fmt.Printf("Video decoder error: %v", err)
+					fmt.Println("Video decoder error:", err)
 				}
 				return
 			default:
 			}
 
 			_, err := io.ReadFull(v.vid_reader, v.video_buffer)
-			if err != nil && err != io.EOF {
+			if err != nil {
 				fmt.Println("Video reading error:", err)
+				return
 			}
 		}
 
