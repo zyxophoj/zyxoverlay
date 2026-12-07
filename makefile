@@ -3,6 +3,7 @@
 
 # Locations of installed stuff
 MSYSCMD_WIN=C:\\msys64\\msys2_shell.cmd
+TAR_WIN=$(SystemRoot)\System32\tar.exe
 GO_NIX=/c/Program\ Files/Go/bin/go
 
 zyxoverlay.exe: zyxoverlay.go twitch/twitch.go fight_club/fight_club.go video/video.go utils/utils.go batman_words/batman_words.go
@@ -10,4 +11,4 @@ zyxoverlay.exe: zyxoverlay.go twitch/twitch.go fight_club/fight_club.go video/vi
 
 release: zyxoverlay.exe
 	del zyxoverlay.zip
-	powershell Compress-Archive -Path zyxoverlay.exe,zyxoverlay.ini,browser_parasite.js,images zyxoverlay.zip
+	$(TAR_WIN) -a -c -f zyxoverlay.zip zyxoverlay.exe zyxoverlay.ini browser_parasite.js README LICENSE images videos/readme.txt
