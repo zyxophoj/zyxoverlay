@@ -1,6 +1,7 @@
 package fight_club
 
 import (
+	"errors"
 	"fmt"
 	"image"
 	"image/color"
@@ -41,6 +42,7 @@ type Config struct {
 	PushHeight         float64
 	PushSpeed          float64
 	MaxActivePlatforms int
+	MaxPlatformLife    float64
 	Gravity            float64
 	DudeWidth          float64
 	DudeHeight         float64
@@ -54,7 +56,6 @@ type Config struct {
 	DudeWallBounce     float64
 	CorpseWallBounce   float64
 	CorpseDrag         float64
-	Atlas              *text.Atlas
 }
 
 type Colours struct {
@@ -84,12 +85,12 @@ func get_config() (*Config, *Colours, *text.Atlas) {
 			PushHeight:         75,
 			PushSpeed:          15,
 			MaxActivePlatforms: 5,
+			MaxPlatformLife:    60,
 			Gravity:            -250.0,
 			DudeWidth:          20,
 			DudeHeight:         50,
 			MaxWalkSpeed:       150,
 			MinWalkSpeed:       50,
-			PlatformPadding:    5.0,
 			TeabagTime:         0.8,
 			TeabagHeal:         20,
 			CorpseBounciness:   0.4,
@@ -143,6 +144,9 @@ const (
 	Dude image_id = iota
 	DudeTeabag
 	Corpse
+
+	ImageEnd
+	ImageStart = Dude
 )
 
 // get_sprite gets a sprite made out of an image file
@@ -159,6 +163,7 @@ func get_sprite(name image_id) *pixel.Sprite {
 		return current
 	}
 
+	fmt.Println("loading", filename)
 	file, err := os.Open(filename)
 	if err != nil {
 		fmt.Println(err)
@@ -190,7 +195,12 @@ type Fight_club struct {
 	push_height      float64
 }
 
-func Make_fight_club(width float64, height float64) *Fight_club {
+func New_fight_club(width float64, height float64) (*Fight_club, error) {
+	for si := ImageStart; si < ImageEnd; si += 1 {
+		if get_sprite(si) == nil {
+			return nil, errors.New(fmt.Sprintf("Missing image: %v", si))
+		}
+	}
 	fc := Fight_club{}
 	fc.dudes = map[string]*dude{}
 	fc.corpses = map[*corpse]bool{}
@@ -200,7 +210,7 @@ func Make_fight_club(width float64, height float64) *Fight_club {
 	cfg.ArenaWidth = width
 	cfg.ArenaHeight = height
 
-	return &fc
+	return &fc, nil
 }
 
 func (fc *Fight_club) Tick(seconds float64) {
@@ -286,9 +296,6 @@ func (p *platform) Draw(target pixel.Target) {
 	p.text.Draw(target, pixel.IM.Moved(p.text_offset.Add(top_left)))
 }
 
-// Needed for FCO
-func (p *platform) Tick(seconds float64) {}
-
 type dude struct {
 	name           string
 	name_text      *text.Text
@@ -316,20 +323,20 @@ func make_dude(name string) *dude {
 	dude_text.Color = colour.NameText
 	fmt.Fprintln(dude_text, name)
 
-	dude_width := 20
-
 	hp_text := text.New(pixel.V(0, 0), atlas)
 	hp_text.Color = colour.HitpointsText
-	fmt.Fprintln(hp_text, "99")
 
+	dude_width := 20
 	x, y := float64(dude_width)/2.0+rand.Float64()*(cfg.ArenaWidth-float64(dude_width)), cfg.ArenaHeight
 
-	return &dude{name, dude_text, hp_text,
+	d := &dude{name, dude_text, hp_text,
 		dude_width, 50,
 		x, y, 0, 0, x, y,
 		pixel.V(-0.5*dude_text.BoundsOf(name).W(), 50),
 		cfg.StartingHitpoints, 0, 0, nil,
 	}
+	d.update_hp(0)
+	return d
 }
 
 func (d *dude) Tick(seconds float64) {
@@ -499,7 +506,7 @@ func platform_processing(seconds float64, active_platforms []*platform, queued_p
 	// Platforms time out after a while
 	if len(active_platforms) > 0 {
 		active_platforms[0].age += seconds
-		if active_platforms[0].age > 60 {
+		if active_platforms[0].age > cfg.MaxPlatformLife {
 			active_platforms = active_platforms[1:]
 		}
 	}
@@ -507,7 +514,7 @@ func platform_processing(seconds float64, active_platforms []*platform, queued_p
 	// New platforms wake up pushing
 	if !*pushing && len(queued_platforms) > 0 {
 		active_platforms = append(active_platforms, queued_platforms[0])
-		for len(active_platforms) > 5 {
+		for len(active_platforms) > cfg.MaxActivePlatforms {
 			active_platforms = active_platforms[1:]
 		}
 		queued_platforms = queued_platforms[1:]
@@ -691,7 +698,7 @@ func dude_on_corpse_interactions(dudes map[string]*dude, corpses map[*corpse]boo
 			// still teabagging
 			continue
 		}
-		for c, _ := range corpses {
+		for c := range corpses {
 			//Close enough?
 			if math.Abs(d.x-c.x) > 7 || math.Abs(d.y-c.y) > 1 {
 				continue
